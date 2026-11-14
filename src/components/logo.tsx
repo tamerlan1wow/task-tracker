@@ -1,4 +1,6 @@
 import Link from "next/link"
+import Image from "next/image"
+import logo from "../../public/images/logo.png"
 
 export function Logo({
   size = "md",
@@ -20,8 +22,8 @@ export function Logo({
 
   const content = (
     <span className="inline-flex items-center gap-3">
-      <img
-        src="/images/logo.png"
+      <Image
+        src={logo}
         alt="Task Tracker"
         className={`${heights[size]} w-auto object-contain`}
       />

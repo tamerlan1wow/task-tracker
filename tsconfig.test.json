@@ -1,0 +1,16 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": ".next-test/cache/tsconfig.test.tsbuildinfo"
+  },
+  "include": [
+    "next-env.d.ts",
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    "next.config.ts",
+    "prisma.config.ts",
+    ".next-test/types/**/*.ts",
+    ".next-test/dev/types/**/*.ts"
+  ],
+  "exclude": ["node_modules", ".next"]
+}
