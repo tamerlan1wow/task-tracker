@@ -52,7 +52,7 @@ export async function loadNotifications(userId: string) {
   const targets = await reminderTargets(prisma, userId, now)
   if (!targets.length) return { notifications: [], unreadCount: 0 }
   const where: Prisma.NotificationWhereInput = {
-    userId, kind: "START_WORK", assignment: eligibleAssignments(userId, now), OR: targets,
+    userId, kind: "START_WORK", dismissedAt: null, assignment: eligibleAssignments(userId, now), OR: targets,
   }
   const [notifications, unreadCount] = await Promise.all([
     prisma.notification.findMany({

@@ -87,6 +87,8 @@ export function DashboardClient({
     })
   }
   const [filter, setFilter] = useState<Filter>("all")
+  const [courseFilter, setCourseFilter] = useState("")
+  const selectedCourse = courses.some((course) => course.id === courseFilter) ? courseFilter : ""
   const [courseDialogOpen, setCourseDialogOpen] = useState(false)
   const [editingCourse, setEditingCourse] = useState<Course | null>(null)
   const [assignmentDialogOpen, setAssignmentDialogOpen] = useState(false)
@@ -98,6 +100,7 @@ export function DashboardClient({
       const target = event instanceof CustomEvent && typeof event.detail === "string" ? event.detail : window.location.hash.slice(1)
       if (!target.startsWith("assignment-")) return
       setFilter("all")
+      setCourseFilter("")
       window.clearTimeout(scrollTimer)
       scrollTimer = window.setTimeout(() => document.getElementById(target)?.scrollIntoView({ block: "center", behavior: "smooth" }), 0)
     }
@@ -113,6 +116,7 @@ export function DashboardClient({
   }, [])
 
   const visible = assignments.filter((a) => {
+    if (selectedCourse && a.courseId !== selectedCourse) return false
     const isDone = a.progressPercent >= 100
     const isOverdue = new Date(a.dueDate).getTime() < now && !isDone
     if (filter === "done") return isDone
@@ -239,10 +243,20 @@ export function DashboardClient({
               </button>
             </div>
 
-            <details className="mb-5 text-xs text-slate-400">
-              <summary className="cursor-pointer hover:text-slate-600">How the work plan is calculated</summary>
-              <p className="mt-2 leading-relaxed">Remaining work uses your estimate and progress. The forecast shares your daily study hours across unfinished tasks in deadline order, starting now. It assumes the same hours every day; adjust progress and estimates as you work. Initial start uses the total estimate for one task; the forecast dates account for the shared workload. This is an estimate, not a guarantee.</p>
-            </details>
+            <div className="mb-5 max-w-full">
+              <label htmlFor="course-filter" className="sr-only">Filter by course</label>
+              <select
+                id="course-filter"
+                value={selectedCourse}
+                onChange={(event) => setCourseFilter(event.target.value)}
+                className="h-9 max-w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-700 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 transition"
+              >
+                <option value="">All courses</option>
+                {courses.map((course) => (
+                  <option key={course.id} value={course.id}>{course.name}</option>
+                ))}
+              </select>
+            </div>
             {visible.length === 0 ? (
               <div className="border border-dashed border-slate-200 rounded-lg py-16 text-center">
                 <p className="text-sm text-slate-400">

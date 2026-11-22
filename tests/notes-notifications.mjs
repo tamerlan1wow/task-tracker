@@ -51,3 +51,27 @@ test('30/36. Shared workload can remind earlier than the original individual sta
  const result=await sync(c);assert.equal(result.notifications.length,1);assert.equal(result.notifications[0].assignment.id,tasks[0].id);assert.ok(new Date(result.notifications[0].scheduledFor)<initialStart);
  await action(c,'updateProgress',[tasks[0].id,50]);assert.equal((await sync(c)).notifications.length,0,'Started tasks stop alerting and the later task is not due to start yet');
 });
+
+test('36. Deleted notifications stay hidden and deletion is limited to the owner',async()=>{
+ const email=`dismiss-${suffix}@example.invalid`;emails.push(email);const c=await login(email);
+ const user=await db.user.findUniqueOrThrow({where:{email}}),course=await db.course.create({data:{name:'Dismiss reminders',userId:user.id}});
+ for(const title of ['Delete one','Delete another'])await db.assignment.create({data:{title,courseId:course.id,userId:user.id,dueDate:new Date(Date.now()+86400000),recommendedStart:new Date(Date.now()-60000)}});
+ const remove=(request,body,origin=base)=>request('/api/notifications',{method:'DELETE',headers:{'Content-Type':'application/json',Origin:origin},body:JSON.stringify(body)});
+ const initial=await sync(c);assert.equal(initial.notifications.length,2);
+ const foreign=await db.notification.findFirstOrThrow({where:{userId:ub.id}});
+ assert.equal((await remove(c,{id:foreign.id})).status,404);
+ assert.equal((await db.notification.findUniqueOrThrow({where:{id:foreign.id}})).dismissedAt,null);
+ assert.equal((await remove(client(),{all:true})).status,401);
+ assert.equal((await remove(c,{all:true},'https://foreign.invalid')).status,403);
+ for(const body of [{},{all:false},{id:42}])assert.equal((await remove(c,body)).status,400);
+ assert.equal((await remove(c,{id:initial.notifications[0].id})).status,200);
+ assert.equal((await sync(c)).notifications.length,1);
+ assert.equal((await remove(c,{all:true})).status,200);
+ const empty=await sync(c);assert.equal(empty.notifications.length,0);assert.equal(empty.unreadCount,0);
+ assert.equal((await(await c('/api/notifications')).json()).notifications.length,0);
+ await db.assignment.updateMany({where:{userId:user.id},data:{recommendedStart:new Date(Date.now()-120000)}});
+ assert.equal((await sync(c)).notifications.length,0);
+ assert.equal(await db.assignment.count({where:{userId:user.id}}),2);
+ assert.equal(await db.notification.count({where:{userId:user.id,dismissedAt:{not:null}}}),2);
+ assert.equal((await sync(b)).notifications.length,1);
+});

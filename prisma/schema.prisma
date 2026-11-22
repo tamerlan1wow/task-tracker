@@ -72,6 +72,7 @@ model Notification {
   scheduledFor DateTime
   createdAt    DateTime @default(now())
   readAt       DateTime?
+  dismissedAt  DateTime?
   assignmentId String
   userId       String
   assignment   Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)

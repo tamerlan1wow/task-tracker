@@ -83,7 +83,7 @@ const getServerReady = () => false
 export function CalendarClient(props: Parameters<typeof CalendarBrowser>[0]) {
   const ready = useSyncExternalStore(subscribeToClient, getClientReady, getServerReady)
   if (!ready) return (
-    <div className="min-h-screen bg-white">
+    <div className="h-dvh flex flex-col bg-white [&>header]:shrink-0">
       <Header user={props.user} onSignOut={logout} />
       <p role="status" className="max-w-6xl mx-auto px-6 py-8 text-sm text-slate-500">Loading calendar...</p>
     </div>
@@ -147,12 +147,12 @@ function CalendarBrowser({
   }).length
 
   return (
-    <div className="min-h-screen bg-white">
+    <div className="h-dvh flex flex-col bg-white [&>header]:shrink-0">
       <Header user={user} onSignOut={logout} />
 
-      <div className="max-w-6xl mx-auto px-6 py-8">
-        <div className="flex items-center justify-between flex-wrap gap-3 mb-6">
-          <div className="flex items-baseline gap-4">
+      <div className="max-w-6xl w-full mx-auto px-6 py-4 sm:py-6 flex-1 min-h-0 flex flex-col">
+        <div className="flex items-center justify-between flex-wrap gap-3 mb-4 shrink-0">
+          <div className="flex items-baseline flex-wrap gap-x-4 gap-y-1">
             <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
               {MONTHS[month.getMonth()]} {month.getFullYear()}
             </h1>
@@ -184,10 +184,10 @@ function CalendarBrowser({
             </button>
           </div>
         </div>
-        <p className="sm:hidden mb-3 text-xs text-slate-500">Swipe the calendar sideways to read all days.</p>
-        <div role="region" aria-label="Monthly calendar" tabIndex={0} className="overflow-x-auto rounded-lg border border-slate-200">
-        <div className="min-w-[700px]">
-          <div className="grid grid-cols-7 bg-slate-50 border-b border-slate-200">
+        <p className="sm:hidden mb-3 shrink-0 text-xs text-slate-500">Swipe the calendar sideways to read all days.</p>
+        <div role="region" aria-label="Monthly calendar" tabIndex={0} className="flex-1 min-h-0 overflow-x-auto rounded-lg border border-slate-200">
+        <div className="min-w-[700px] h-full flex flex-col">
+          <div className="grid grid-cols-7 shrink-0 bg-slate-50 border-b border-slate-200">
             {WEEKDAYS.map((d) => (
               <div
                 key={d}
@@ -197,7 +197,7 @@ function CalendarBrowser({
               </div>
             ))}
           </div>
-          <div className="grid grid-cols-7">
+          <div className="grid grid-cols-7 flex-1 min-h-0" style={{ gridTemplateRows: "repeat(" + days.length / 7 + ", minmax(0, 1fr))" }}>
             {days.map((day, idx) => {
               const items = byDay.get(dayKey(day)) ?? []
               const isCurrentMonth = day.getMonth() === month.getMonth()
@@ -206,11 +206,11 @@ function CalendarBrowser({
               return (
                 <div
                   key={idx}
-                  className={`min-h-[120px] p-2 border-r border-b border-slate-200 [&:nth-child(7n)]:border-r-0 ${
+                  className={`min-h-0 flex flex-col overflow-hidden p-2 border-r border-b border-slate-200 [&:nth-child(7n)]:border-r-0 ${
                     isCurrentMonth ? "bg-white" : "bg-slate-50/50"
                   }`}
                 >
-                  <div className="flex items-center justify-between mb-1.5">
+                  <div className="flex items-center justify-between mb-1.5 shrink-0">
                     <span
                       className={`text-xs font-medium ${
                         isToday
@@ -229,7 +229,7 @@ function CalendarBrowser({
                     )}
                   </div>
 
-                  <div className="space-y-0.5">
+                  <div className="space-y-0.5 min-h-0 overflow-y-auto">
                     {(expandedDays.has(dayKey(day)) ? items : items.slice(0, 3)).map((a) => {
                       const diff =
                         DIFFICULTY[a.difficulty] ?? DIFFICULTY.GREEN
@@ -276,7 +276,7 @@ function CalendarBrowser({
         </div>
 
         </div>
-        <div className="flex flex-wrap items-center gap-4 sm:gap-6 mt-5 text-xs text-slate-500">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 sm:gap-x-6 mt-3 shrink-0 text-xs text-slate-500">
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-green-500" />
             Light
