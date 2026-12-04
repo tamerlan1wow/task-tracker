@@ -1,11 +1,16 @@
 "use client"
 
-import { useMemo, useState } from "react"
-import { signOut } from "next-auth/react"
+import { useMemo, useState, useSyncExternalStore } from "react"
+import { logout } from "@/app/session-actions"
 import { ChevronLeft, ChevronRight } from "lucide-react"
+import { Modal } from "@/components/modal"
 import { Header } from "@/components/header"
-
-type Course = { id: string; name: string; color: string }
+import { buildWorkForecasts, type WorkForecast as Forecast } from "@/lib/work-forecast"
+import { WorkForecast } from "@/components/work-forecast"
+import { RemainingTime } from "@/components/remaining-time"
+import { AssignmentNotes, type AssignmentNoteData } from "@/components/assignment-notes"
+import { useCurrentTime } from "@/hooks/use-current-time"
+import { TASK_LABELS, isTaskType } from "@/lib/task-estimates"
 
 type Assignment = {
   id: string
@@ -14,9 +19,12 @@ type Assignment = {
   dueDate: Date
   difficulty: string
   progressPercent: number
+  taskType: string
+  actualSeconds: number
   estimatedHours: number | null
   recommendedStart: Date | null
   completed: boolean
+  notes: AssignmentNoteData[]
   course: { name: string; color: string }
 }
 
@@ -66,19 +74,42 @@ function dayKey(d: Date) {
   return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`
 }
 
-export function CalendarClient({
+const subscribeToClient = () => () => undefined
+const getClientReady = () => true
+const getServerReady = () => false
+
+// Calendar dates use the browser timezone. Render them only after hydration so
+// server-local dates cannot leave a wrong month, task day or Today highlight.
+export function CalendarClient(props: Parameters<typeof CalendarBrowser>[0]) {
+  const ready = useSyncExternalStore(subscribeToClient, getClientReady, getServerReady)
+  if (!ready) return (
+    <div className="h-dvh flex flex-col bg-white [&>header]:shrink-0">
+      <Header user={props.user} onSignOut={logout} />
+      <p role="status" className="max-w-6xl mx-auto px-6 py-8 text-sm text-slate-500">Loading calendar...</p>
+    </div>
+  )
+  return <CalendarBrowser {...props} />
+}
+
+function CalendarBrowser({
   user,
-  courses,
   assignments,
+  initialNow,
+  dailyHours,
 }: {
   user: { name: string; email: string }
-  courses: Course[]
   assignments: Assignment[]
+  initialNow: number
+  dailyHours: number
 }) {
-  const [month, setMonth] = useState(() => startOfMonth(new Date()))
-  const [selected, setSelected] = useState<Assignment | null>(null)
+  const now = useCurrentTime(initialNow)
+  const forecasts = buildWorkForecasts(assignments, dailyHours, now)
+  const [month, setMonth] = useState(() => startOfMonth(new Date(initialNow)))
+  const [expandedDays, setExpandedDays] = useState<Set<string>>(new Set())
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const selected = assignments.find((assignment) => assignment.id === selectedId)
 
-  const today = new Date()
+  const today = new Date(now)
 
   const days = useMemo(() => {
     const first = startOfMonth(month)
@@ -116,13 +147,12 @@ export function CalendarClient({
   }).length
 
   return (
-    <div className="min-h-screen bg-white">
-      <Header user={user} onSignOut={() => signOut({ callbackUrl: "/login" })} />
+    <div className="h-dvh flex flex-col bg-white [&>header]:shrink-0">
+      <Header user={user} onSignOut={logout} />
 
-      <div className="max-w-6xl mx-auto px-6 py-8">
-        {/* Controls */}
-        <div className="flex items-center justify-between flex-wrap gap-3 mb-6">
-          <div className="flex items-baseline gap-4">
+      <div className="max-w-6xl w-full mx-auto px-6 py-4 sm:py-6 flex-1 min-h-0 flex flex-col">
+        <div className="flex items-center justify-between flex-wrap gap-3 mb-4 shrink-0">
+          <div className="flex items-baseline flex-wrap gap-x-4 gap-y-1">
             <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
               {MONTHS[month.getMonth()]} {month.getFullYear()}
             </h1>
@@ -154,11 +184,10 @@ export function CalendarClient({
             </button>
           </div>
         </div>
-
-        {/* Calendar grid */}
-        <div className="border border-slate-200 rounded-lg overflow-hidden">
-          {/* Weekdays */}
-          <div className="grid grid-cols-7 bg-slate-50 border-b border-slate-200">
+        <p className="sm:hidden mb-3 shrink-0 text-xs text-slate-500">Swipe the calendar sideways to read all days.</p>
+        <div role="region" aria-label="Monthly calendar" tabIndex={0} className="flex-1 min-h-0 overflow-x-auto rounded-lg border border-slate-200">
+        <div className="min-w-[700px] h-full flex flex-col">
+          <div className="grid grid-cols-7 shrink-0 bg-slate-50 border-b border-slate-200">
             {WEEKDAYS.map((d) => (
               <div
                 key={d}
@@ -168,9 +197,7 @@ export function CalendarClient({
               </div>
             ))}
           </div>
-
-          {/* Days */}
-          <div className="grid grid-cols-7">
+          <div className="grid grid-cols-7 flex-1 min-h-0" style={{ gridTemplateRows: "repeat(" + days.length / 7 + ", minmax(0, 1fr))" }}>
             {days.map((day, idx) => {
               const items = byDay.get(dayKey(day)) ?? []
               const isCurrentMonth = day.getMonth() === month.getMonth()
@@ -179,11 +206,11 @@ export function CalendarClient({
               return (
                 <div
                   key={idx}
-                  className={`min-h-[120px] p-2 border-r border-b border-slate-200 [&:nth-child(7n)]:border-r-0 ${
+                  className={`min-h-0 flex flex-col overflow-hidden p-2 border-r border-b border-slate-200 [&:nth-child(7n)]:border-r-0 ${
                     isCurrentMonth ? "bg-white" : "bg-slate-50/50"
                   }`}
                 >
-                  <div className="flex items-center justify-between mb-1.5">
+                  <div className="flex items-center justify-between mb-1.5 shrink-0">
                     <span
                       className={`text-xs font-medium ${
                         isToday
@@ -202,14 +229,14 @@ export function CalendarClient({
                     )}
                   </div>
 
-                  <div className="space-y-0.5">
-                    {items.slice(0, 3).map((a) => {
+                  <div className="space-y-0.5 min-h-0 overflow-y-auto">
+                    {(expandedDays.has(dayKey(day)) ? items : items.slice(0, 3)).map((a) => {
                       const diff =
                         DIFFICULTY[a.difficulty] ?? DIFFICULTY.GREEN
                       return (
                         <button
                           key={a.id}
-                          onClick={() => setSelected(a)}
+                          onClick={() => setSelectedId(a.id)}
                           className="w-full text-left flex items-center gap-1.5 px-1.5 py-0.5 rounded hover:bg-slate-100 transition group"
                         >
                           <span
@@ -228,9 +255,18 @@ export function CalendarClient({
                       )
                     })}
                     {items.length > 3 && (
-                      <p className="text-[10px] text-slate-400 pl-3">
-                        +{items.length - 3} more
-                      </p>
+                      <button
+                        aria-expanded={expandedDays.has(dayKey(day))}
+                        aria-label={`${expandedDays.has(dayKey(day)) ? "Show fewer assignments" : `Show ${items.length - 3} more assignments`} for ${day.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}`}
+                        onClick={() => setExpandedDays((current) => {
+                          const next = new Set(current)
+                          if (next.has(dayKey(day))) next.delete(dayKey(day)); else next.add(dayKey(day))
+                          return next
+                        })}
+                        className="text-[11px] text-blue-600 pl-3 py-1 hover:underline"
+                      >
+                        {expandedDays.has(dayKey(day)) ? "Show fewer" : `+${items.length - 3} more`}
+                      </button>
                     )}
                   </div>
                 </div>
@@ -239,8 +275,8 @@ export function CalendarClient({
           </div>
         </div>
 
-        {/* Legend */}
-        <div className="flex items-center gap-6 mt-5 text-xs text-slate-500">
+        </div>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 sm:gap-x-6 mt-3 shrink-0 text-xs text-slate-500">
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-green-500" />
             Light
@@ -261,40 +297,37 @@ export function CalendarClient({
       {selected && (
         <AssignmentDetail
           assignment={selected}
-          onClose={() => setSelected(null)}
+          forecast={forecasts[selected.id]}
+          now={now}
+          onClose={() => setSelectedId(null)}
         />
       )}
     </div>
   )
 }
 
-/* ---------- Detail modal ---------- */
 
 function AssignmentDetail({
   assignment,
+  forecast,
+  now,
   onClose,
 }: {
   assignment: Assignment
+  forecast: Forecast
+  now: number
   onClose: () => void
 }) {
   const diff = DIFFICULTY[assignment.difficulty] ?? DIFFICULTY.GREEN
   const due = new Date(assignment.dueDate)
   const isDone = assignment.progressPercent >= 100
-  const isOverdue = due.getTime() < Date.now() && !isDone
+  const isOverdue = due.getTime() < now && !isDone
   const recommended = assignment.recommendedStart
     ? new Date(assignment.recommendedStart)
     : null
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/30 backdrop-blur-sm p-4"
-      onClick={onClose}
-    >
-      <div
-        className="w-full max-w-md rounded-lg bg-white shadow-xl border border-slate-200 max-h-[90vh] overflow-y-auto"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
+    <Modal onClose={onClose} label={assignment.title}>
         <div className="px-6 pt-6 pb-4 border-b border-slate-100">
           <div className="flex items-center gap-2 text-xs text-slate-400 mb-2">
             <span
@@ -318,8 +351,6 @@ function AssignmentDetail({
             </p>
           )}
         </div>
-
-        {/* Body — all parameters */}
         <div className="px-6 py-5 space-y-4">
           <Row label="Status">
             <StatusBadge isDone={isDone} isOverdue={isOverdue} />
@@ -343,7 +374,7 @@ function AssignmentDetail({
           </Row>
 
           {recommended && !isDone && (
-            <Row label="Start by">
+            <Row label="Initial start">
               <span className="text-sm text-blue-600">
                 {recommended.toLocaleDateString("en-US", {
                   weekday: "short",
@@ -354,6 +385,12 @@ function AssignmentDetail({
             </Row>
           )}
 
+          <Row label="Type">
+            <span className="text-sm text-slate-900">{isTaskType(assignment.taskType) ? TASK_LABELS[assignment.taskType] : "Assignment"}</span>
+          </Row>
+          <Row label="Work time">
+            <span className="text-sm text-slate-900">{(assignment.actualSeconds / 3600).toFixed(2)} h recorded</span>
+          </Row>
           <Row label="Difficulty">
             <span className={`text-sm ${diff.text}`}>{diff.label}</span>
           </Row>
@@ -365,6 +402,13 @@ function AssignmentDetail({
               </span>
             </Row>
           )}
+
+          <Row label="Remaining">
+            <RemainingTime estimatedHours={assignment.estimatedHours} progressPercent={assignment.progressPercent} className="text-sm" />
+            <WorkForecast forecast={forecast} started={assignment.progressPercent > 0 || assignment.actualSeconds > 0} />
+          </Row>
+
+          <AssignmentNotes assignmentId={assignment.id} notes={assignment.notes} />
 
           <Row label="Progress">
             <div className="flex items-center gap-3 w-full">
@@ -382,8 +426,6 @@ function AssignmentDetail({
             </div>
           </Row>
         </div>
-
-        {/* Actions */}
         <div className="px-6 pb-6">
           <button
             onClick={onClose}
@@ -392,8 +434,7 @@ function AssignmentDetail({
             Close
           </button>
         </div>
-      </div>
-    </div>
+    </Modal>
   )
 }
 

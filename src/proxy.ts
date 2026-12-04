@@ -9,7 +9,7 @@ export default auth((req) => {
   if (isAuthPage && isAuth) {
     return NextResponse.redirect(new URL("/dashboard", req.url))
   }
-  if (!isAuthPage && !isAuth && path !== "/") {
+  if (!isAuthPage && !isAuth && path !== "/" && path !== "/privacy") {
     return NextResponse.redirect(new URL("/login", req.url))
   }
 })

@@ -10,7 +10,7 @@ export default function Home() {
       {/* ============ HERO ============ */}
       <section
         className="relative bg-cover bg-center bg-no-repeat min-h-[85vh] flex items-center"
-        style={{ backgroundImage: "url('/images/we-want-you-recruitment-g65s0i7bj2dgm15h.webp')" }}
+        style={{ backgroundImage: "url('/images/login-bg.jpg')" }}
       >
         <div className="absolute inset-0 bg-slate-900/60" />
 
